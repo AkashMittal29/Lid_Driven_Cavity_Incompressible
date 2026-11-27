@@ -32,14 +32,17 @@ MODULE mod_read_input_file
             PROCEDURE, PASS(self), PUBLIC :: add_variable
             PROCEDURE, PASS(self), PUBLIC :: print_input_data
             PROCEDURE, PASS(self), PUBLIC :: get_index
+            PROCEDURE, PASS(self), PUBLIC :: has_variable
             PROCEDURE, PASS(self), PUBLIC :: read_input
             PROCEDURE, PASS(self), PUBLIC :: assign_variable_real
             PROCEDURE, PASS(self), PUBLIC :: assign_variable_int
             PROCEDURE, PASS(self), PUBLIC :: assign_variable_char
             PROCEDURE, PASS(self), PUBLIC :: assign_variable_real_array
             PROCEDURE, PASS(self), PUBLIC :: assign_variable_int_array
+            PROCEDURE, PASS(self), PUBLIC :: assign_variable_logical
             GENERIC :: assign_variable => assign_variable_real, assign_variable_int, assign_variable_char, &
-                                        & assign_variable_int_array, assign_variable_real_array ! For one dimensional array
+                                        & assign_variable_int_array, assign_variable_real_array, & ! For one dimensional array
+                                        & assign_variable_logical
     END TYPE
 
 
@@ -188,6 +191,7 @@ MODULE mod_read_input_file
             INTEGER :: funit, io_status, ind, ind1
             CHARACTER(LEN=150) :: text
             CHARACTER(LEN=:), ALLOCATABLE :: sect_name, text1, text2
+
             ! opening file in reading mode
             OPEN(NEWUNIT=funit, FILE=file, ACTION='read', &
                 IOSTAT=io_status, STATUS='old', POSITION='REWIND')
@@ -243,7 +247,7 @@ MODULE mod_read_input_file
             END DO
             DEALLOCATE(sect_name)
 
-            !CALL self%print_input_data()
+            ! CALL self%print_input_data() 
         END SUBROUTINE read_input
 
 
@@ -268,6 +272,8 @@ MODULE mod_read_input_file
             INTEGER :: ind(2)
             INTEGER :: i
 
+            ind = 0
+
             DO i=1,SIZE(self%sections)
                 IF(self%sections(i)%sect==sec_name) THEN
                     ind(1) = i
@@ -275,13 +281,26 @@ MODULE mod_read_input_file
                 END IF
             END DO
 
+            IF(ind(1)==0) RETURN ! Returns ind(1:2) as (/0,0/) if section is not found
+
             DO i=1,SIZE(self%sections(ind(1))%vars)
                 IF(self%sections(ind(1))%vars(i)%var==var_name) THEN
                     ind(2) = i
                     EXIT
                 END IF
             END DO
+            ! Returns ind(1:2) as (/ *, 0 /) if variable is not found in the section.
         END FUNCTION get_index
+
+
+        LOGICAL FUNCTION has_variable(self, sec_name, var_name)
+            CLASS(input_data_type), INTENT(INOUT) :: self
+            CHARACTER(LEN=*), INTENT(IN) :: sec_name, var_name
+            INTEGER :: ind(2)
+
+            ind = self%get_index(sec_name, var_name)
+            has_variable = ALL(ind>0)
+        END FUNCTION has_variable
 
 
         SUBROUTINE assign_variable_real(self, sect_name, var_name, var)
@@ -291,6 +310,10 @@ MODULE mod_read_input_file
             INTEGER :: index(2), sec_i, var_i
 
             index = self%get_index(sect_name, var_name); 
+            IF(.NOT. ALL(index>0)) THEN
+                WRITE(error_unit, *) 'Error: mod_read_input_file/assign_variable_real: Section ''', sect_name,''' or variable ''', var_name,''' not found.' 
+                ERROR STOP 19
+            END IF
             sec_i = index(1); var_i = index(2);
             READ(self%sections(sec_i)%vars(var_i)%value,*) var
         END SUBROUTINE assign_variable_real
@@ -303,6 +326,10 @@ MODULE mod_read_input_file
             INTEGER :: index(2), sec_i, var_i
 
             index = self%get_index(sect_name, var_name); 
+            IF(.NOT. ALL(index>0)) THEN
+                WRITE(error_unit, *) 'Error: mod_read_input_file/assign_variable_real_array: Section ''', sect_name,''' or variable ''', var_name,''' not found.' 
+                ERROR STOP 19
+            END IF
             sec_i = index(1); var_i = index(2);
             READ(self%sections(sec_i)%vars(var_i)%value,*) var
         END SUBROUTINE assign_variable_real_array
@@ -315,6 +342,10 @@ MODULE mod_read_input_file
             INTEGER :: index(2), sec_i, var_i
 
             index = self%get_index(sect_name, var_name); 
+            IF(.NOT. ALL(index>0)) THEN
+                WRITE(error_unit, *) 'Error: mod_read_input_file/assign_variable_int: Section ''', sect_name,''' or variable ''', var_name,''' not found.' 
+                ERROR STOP 19
+            END IF
             sec_i = index(1); var_i = index(2);
             READ(self%sections(sec_i)%vars(var_i)%value,*) var
         END SUBROUTINE assign_variable_int
@@ -327,6 +358,10 @@ MODULE mod_read_input_file
             INTEGER :: index(2), sec_i, var_i
 
             index = self%get_index(sect_name, var_name); 
+            IF(.NOT. ALL(index>0)) THEN
+                WRITE(error_unit, *) 'Error: mod_read_input_file/assign_variable_int_array: Section ''', sect_name,''' or variable ''', var_name,''' not found.' 
+                ERROR STOP 19
+            END IF
             sec_i = index(1); var_i = index(2);
             READ(self%sections(sec_i)%vars(var_i)%value,*) var
         END SUBROUTINE assign_variable_int_array
@@ -339,8 +374,28 @@ MODULE mod_read_input_file
             INTEGER :: index(2), sec_i, var_i
 
             index = self%get_index(sect_name, var_name); 
+            IF(.NOT. ALL(index>0)) THEN
+                WRITE(error_unit, *) 'Error: mod_read_input_file/assign_variable_char: Section ''', sect_name,''' or variable ''', var_name,''' not found.' 
+                ERROR STOP 19
+            END IF
             sec_i = index(1); var_i = index(2);
             var = self%sections(sec_i)%vars(var_i)%value
         END SUBROUTINE assign_variable_char
+
+
+        SUBROUTINE assign_variable_logical(self, sect_name, var_name, var)
+            CLASS(input_data_type), INTENT(INOUT) :: self
+            CHARACTER(LEN=*), INTENT(IN) :: sect_name, var_name
+            LOGICAL, INTENT(OUT) :: var
+            INTEGER :: index(2), sec_i, var_i
+
+            index = self%get_index(sect_name, var_name); 
+            IF(.NOT. ALL(index>0)) THEN
+                WRITE(error_unit, *) 'Error: mod_read_input_file/assign_variable_logical: Section ''', sect_name,''' or variable ''', var_name,''' not found.' 
+                ERROR STOP 19
+            END IF
+            sec_i = index(1); var_i = index(2);
+            READ(self%sections(sec_i)%vars(var_i)%value,*) var
+        END SUBROUTINE assign_variable_logical
 
 END MODULE mod_read_input_file
